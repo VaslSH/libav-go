@@ -12,6 +12,7 @@ import "unsafe"
 type SampleFormat int32
 
 const (
+	SampleFmtNONE SampleFormat = C.AV_SAMPLE_FMT_NONE
 	SampleFmtU8   SampleFormat = C.AV_SAMPLE_FMT_U8
 	SampleFmtS16  SampleFormat = C.AV_SAMPLE_FMT_S16
 	SampleFmtS32  SampleFormat = C.AV_SAMPLE_FMT_S32

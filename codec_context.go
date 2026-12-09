@@ -152,6 +152,18 @@ func (c CodecContext) SetSampleRate(rate int) {
 	c.inner.sample_rate = C.int(rate)
 }
 
+func (c CodecContext) SampleRate() int {
+	return int(c.inner.sample_rate)
+}
+
+func (c CodecContext) Channels() int {
+	return int(c.inner.ch_layout.nb_channels)
+}
+
+func (c CodecContext) SampleFormat() SampleFormat {
+	return SampleFormat(c.inner.sample_fmt)
+}
+
 func (c CodecContext) SetBitRate(bitrate int) {
 	c.inner.bit_rate = C.int64_t(bitrate)
 }
@@ -162,6 +174,9 @@ func (c CodecContext) SetSampleFormat(fmt SampleFormat) {
 
 func (c CodecContext) SetTimeBase(tb Rational) {
 	c.inner.time_base = tb.AVRational()
+}
+func (c CodecContext) TimeBase() Rational {
+	return Rational{c.inner.time_base}
 }
 
 func (c CodecContext) SetChannelLayoutFrom(par CodecParameters) {

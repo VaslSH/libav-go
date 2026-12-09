@@ -7,6 +7,7 @@ package libav
 #include <libavcodec/avcodec.h>
 #include <libavformat/avformat.h>
 #include <libavutil/rational.h>
+#include <libavutil/mathematics.h>
 #include <libavutil/error.h>
 #include <string.h>
 
@@ -55,16 +56,12 @@ func NewPacket(data []byte, pts uint64, is_key_frame bool) (Packet, error) {
 	return Packet{av_pkt, data, id}, nil // hold the data so that the gc can track it
 }
 
-func (p *Packet) Set(data []byte, pts int64, is_key_frame bool) {
+func (p *Packet) Set(data []byte, pts int64) {
 	p.inner.data = (*C.uint8_t)(unsafe.Pointer(&data[0]))
 
 	p.inner.size = C.int(len(data))
 	p.SetPts(pts)
 	p.SetDts(pts)
-
-	if is_key_frame {
-		p.inner.flags |= C.AV_PKT_FLAG_KEY
-	}
 }
 
 func (p *Packet) Reset() {
@@ -126,6 +123,59 @@ func (p *Packet) Data() []byte {
 	return unsafe.Slice((*byte)(p.inner.data), p.inner.size)
 }
 
+func (p *Packet) HasNewExtradata() bool {
+	if p.inner == nil {
+		return false
+	}
+	var size C.size_t
+	data := C.av_packet_get_side_data(p.inner, C.AV_PKT_DATA_NEW_EXTRADATA, &size)
+	return data != nil && size > 0
+}
+
+func (p *Packet) NewExtradata() []byte {
+	if !p.HasNewExtradata() {
+		return nil
+	}
+	var size C.size_t
+	data := C.av_packet_get_side_data(p.inner, C.AV_PKT_DATA_NEW_EXTRADATA, &size)
+	return C.GoBytes(unsafe.Pointer(data), C.int(size))
+}
+
+func (p *Packet) SetFlags(flags int) {
+	p.inner.flags = C.int(flags)
+}
+
+func (p *Packet) SetKeyFrame(key bool) {
+	if key {
+		p.inner.flags |= C.AV_PKT_FLAG_KEY
+		return
+	}
+	p.inner.flags &^= C.AV_PKT_FLAG_KEY
+}
+func (p *Packet) Flags() int {
+	return int(p.inner.flags)
+}
+
+func (p *Packet) CopyData(src []byte) error {
+	if p.inner == nil {
+		return ErrOOM
+	}
+	if len(src) == 0 {
+		C.av_packet_unref(p.inner)
+		p.SetSize(0)
+		return nil
+	}
+	if C.av_new_packet(p.inner, C.int(len(src))) < 0 {
+		return ErrOOM
+	}
+	C.memcpy(unsafe.Pointer(p.inner.data), unsafe.Pointer(&src[0]), C.size_t(len(src)))
+	p.SetSize(len(src))
+	return nil
+}
+
+func (p *Packet) SetSize(size int) {
+	p.inner.size = C.int(size)
+}
 func (p *Packet) TimeBase() Rational {
 	return AVRational(unsafe.Pointer(&p.inner.time_base))
 }
@@ -188,4 +238,18 @@ func (p *Packet) IsEof() bool {
 
 func (p *Packet) Dts() int64 {
 	return int64(p.inner.dts)
+}
+
+func (p *Packet) SetPos(pos int64) {
+	p.inner.pos = C.int64_t(pos)
+}
+
+func (p *Packet) RescaleDuration(from, to Rational) {
+	p.inner.duration = C.av_rescale_q(p.inner.duration, from.AVRational(), to.AVRational())
+}
+
+func (p *Packet) RescaleTimestamps(origin int64, from, to Rational) {
+	round := C.enum_AVRounding(C.AV_ROUND_NEAR_INF | C.AV_ROUND_PASS_MINMAX)
+	p.inner.pts = C.av_rescale_q_rnd(p.inner.pts-C.int64_t(origin), from.AVRational(), to.AVRational(), round)
+	p.inner.dts = C.av_rescale_q_rnd(p.inner.dts-C.int64_t(origin), from.AVRational(), to.AVRational(), round)
 }

@@ -12,6 +12,7 @@ package libav
 */
 import "C"
 import (
+	"errors"
 	"fmt"
 	"unsafe"
 )
@@ -20,65 +21,99 @@ type CodecParameters struct {
 	inner *C.AVCodecParameters
 }
 
-func CodecParametersAlloc() CodecParameters {
-	return CodecParameters{C.avcodec_parameters_alloc()}
+func CodecParametersAlloc() (CodecParameters, error) {
+	par := C.avcodec_parameters_alloc()
+	if par == nil {
+		return CodecParameters{}, nil
+	}
+	return CodecParameters{par}, nil
 }
 func NewCodecParamters(params unsafe.Pointer) CodecParameters {
 	return CodecParameters{(*C.AVCodecParameters)(params)}
 }
-
-func (c CodecParameters) IsCodecTypeVideo() bool {
-	return c.inner.codec_type == C.AVMEDIA_TYPE_VIDEO
+func CodecParametersCopy(dest CodecParameters, src CodecParameters) {
+	C.avcodec_parameters_copy(dest.inner, src.inner)
 }
 
-func (c CodecParameters) IsCodecTypeAudio() bool {
-	return c.inner.codec_type == C.AVMEDIA_TYPE_AUDIO
+func (p CodecParameters) IsCodecTypeVideo() bool {
+	return p.inner.codec_type == C.AVMEDIA_TYPE_VIDEO
 }
 
-func (c CodecParameters) Id() CodecID {
-	return CodecID(c.inner.codec_id)
+func (p CodecParameters) IsCodecTypeAudio() bool {
+	return p.inner.codec_type == C.AVMEDIA_TYPE_AUDIO
 }
 
-func (c CodecParameters) GetCodecType() MediaType {
-	return GetCodecType(c.Id())
+func (p CodecParameters) Id() CodecID {
+	return CodecID(p.inner.codec_id)
 }
 
-func (c CodecParameters) IdRaw() int {
-	return int(c.inner.codec_id)
+func (p CodecParameters) GetCodecType() MediaType {
+	return GetCodecType(p.Id())
 }
 
-func (c CodecParameters) SetHeight(height int) {
-	c.inner.height = C.int(height)
-}
-func (c CodecParameters) SetWidth(width int) {
-	c.inner.width = C.int(width)
+func (p CodecParameters) IdRaw() int {
+	return int(p.inner.codec_id)
 }
 
-func (c CodecParameters) Height() int {
-	return int(c.inner.height)
+func (p CodecParameters) SetHeight(height int) {
+	p.inner.height = C.int(height)
 }
-func (c CodecParameters) Width() int {
-	return int(c.inner.width)
+func (p CodecParameters) SetWidth(width int) {
+	p.inner.width = C.int(width)
+}
+func (p CodecParameters) SetCodecType(codecType int32) {
+	p.inner.codec_type = codecType
+}
+func (p CodecParameters) SetCodecID(codecId CodecID) {
+	p.inner.codec_id = uint32(codecId)
+}
+func (p CodecParameters) CodecID() int {
+	return int(p.inner.codec_id)
 }
 
-func (c CodecParameters) ToAudioInfo() AudioInfo {
+func (p CodecParameters) SetFormat(format int) {
+	p.inner.format = C.int(format)
+}
+
+func (p CodecParameters) Height() int {
+	return int(p.inner.height)
+}
+func (p CodecParameters) Width() int {
+	return int(p.inner.width)
+}
+
+func (p CodecParameters) ToAudioInfo() AudioInfo {
 	return AudioInfo{
-		SampleFmt:  SampleFormat(c.inner.format),
-		SampleRate: int(c.inner.sample_rate),
-		Channels:   int(c.inner.ch_layout.nb_channels),
+		SampleFmt:  SampleFormat(p.inner.format),
+		SampleRate: int(p.inner.sample_rate),
+		Channels:   int(p.inner.ch_layout.nb_channels),
 	}
 }
 
-func (c CodecParameters) SampleFormat() SampleFormat {
-	return SampleFormat(c.inner.format)
+func (p CodecParameters) SampleFormat() SampleFormat {
+	return SampleFormat(p.inner.format)
 }
 
-func (c CodecParameters) SampleRate() int {
-	return int(c.inner.sample_rate)
+func (p CodecParameters) SampleRate() int {
+	return int(p.inner.sample_rate)
+}
+func (p CodecParameters) SetSampleRate(sampleRate int) {
+	p.inner.sample_rate = C.int(sampleRate)
 }
 
-func (c CodecParameters) BitRate() int {
-	return int(c.inner.bit_rate)
+func (p *CodecParameters) SetChannelLayoutFromContext(ctx CodecContext) {
+	if p.inner == nil || ctx.inner == nil {
+		return
+	}
+	C.av_channel_layout_copy(&p.inner.ch_layout, &ctx.inner.ch_layout)
+}
+
+func (p CodecParameters) BitRate() int {
+	return int(p.inner.bit_rate)
+}
+
+func (c CodecParameters) ExtradataSize() int {
+	return int(c.inner.extradata_size)
 }
 
 func (c *CodecParameters) Extradata() []byte {
@@ -106,19 +141,22 @@ func (c *CodecParameters) SetExtradata(data []byte) {
 	p.extradata_size = C.int(len(data))
 }
 
-func (c *CodecParameters) Free() {
-	if c.inner == nil {
+func (p *CodecParameters) Free() {
+	if p.inner == nil {
 		return
 	}
-	C.avcodec_parameters_free(&c.inner)
+	C.avcodec_parameters_free(&p.inner)
 }
 
-func (c *CodecParameters) Inner() unsafe.Pointer {
-	return unsafe.Pointer(c.inner)
+func (p *CodecParameters) Inner() unsafe.Pointer {
+	return unsafe.Pointer(p.inner)
 }
 
-func (c CodecParameters) FrameSize() int {
-	return int(c.inner.frame_size)
+func (p CodecParameters) FrameSize() int {
+	return int(p.inner.frame_size)
+}
+func (p CodecParameters) FrameRate() Rational {
+	return Rational{p.inner.framerate}
 }
 
 func (p *CodecParameters) SetVideo(codec CodecID, width, height, bitrate int) {
@@ -160,4 +198,40 @@ func (p CodecParameters) H264SDPFmtpLine() string {
 	profileIDC := int(codecpar.profile) & 0xff
 	level := codecpar.level
 	return fmt.Sprintf("profile-level-id=%02x%02x%02x", profileIDC, profileIOP, level)
+}
+
+type BSFFormat int
+
+const (
+	BSFNA BSFFormat = iota
+	BSFAnnexB
+	BSFDumpExtra
+	BSFExtractExtraData
+	BSFAVCC
+)
+
+func (p CodecParameters) GetBitStreamFormat() (BSFFormat, error) {
+	if p.inner == nil {
+		return BSFNA, errors.New("nil codec parameters")
+	}
+
+	id := p.CodecID()
+	if id != int(CodecIdH264) && id != int(CodecIdH265) {
+		return BSFNA, nil
+	}
+
+	if p.inner.extradata == nil || p.inner.extradata_size < 3 {
+		return BSFNA, nil
+	}
+
+	extra := unsafe.Slice((*byte)(unsafe.Pointer(p.inner.extradata)), p.inner.extradata_size)
+	// Annex-B parameter sets are prefixed with a 3- or 4-byte start code.
+	// AVCDecoderConfigurationRecord / HEVCDecoderConfigurationRecord start with version 1.
+	if extra[0] == 0 && extra[1] == 0 && (extra[2] == 1 || (len(extra) >= 4 && extra[2] == 0 && extra[3] == 1)) {
+		return BSFAnnexB, nil
+	}
+	if extra[0] == 1 {
+		return BSFAVCC, nil
+	}
+	return BSFNA, nil
 }

@@ -13,7 +13,10 @@ package libav
 import (
 	"C"
 )
-import "unsafe"
+import (
+	"errors"
+	"unsafe"
+)
 
 type Stream struct {
 	inner *C.AVStream
@@ -53,6 +56,21 @@ func WrapAVStream(stream unsafe.Pointer) Stream {
 	}
 }
 
+func (s Stream) Valid() bool {
+	return s.inner != nil
+}
+
+func (s Stream) CopyParameters(src CodecParameters) error {
+	if s.inner == nil || s.inner.codecpar == nil || src.inner == nil {
+		return errors.New("nil stream parameters")
+	}
+	if C.avcodec_parameters_copy(s.inner.codecpar, src.inner) < 0 {
+		return errors.New("copy codec parameters")
+	}
+	s.inner.codecpar.codec_tag = 0
+	return nil
+}
+
 func (s *Stream) Inner() unsafe.Pointer {
 	return unsafe.Pointer(s.inner)
 }
@@ -74,8 +92,8 @@ func (s *Stream) IsCodecTypeAudio() bool {
 func (s *Stream) CodecType() int {
 	return int(s.inner.codecpar.codec_type)
 }
-func (s *Stream) CodecId() int {
-	return int(s.inner.codecpar.codec_id)
+func (s *Stream) CodecId() CodecID {
+	return CodecID(s.inner.codecpar.codec_id)
 }
 
 func (s *Stream) CodecParameters() CodecParameters {
@@ -83,4 +101,11 @@ func (s *Stream) CodecParameters() CodecParameters {
 }
 func (s *Stream) Timebase() Rational {
 	return AVRational(unsafe.Pointer(&s.inner.time_base))
+}
+
+func (s *Stream) SetTimebase(tb Rational) {
+	if s.inner == nil {
+		return
+	}
+	s.inner.time_base = tb.AVRational()
 }

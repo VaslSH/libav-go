@@ -38,11 +38,11 @@ func (r Rational) AVRational() C.AVRational {
 	return r.inner
 }
 
-func (r Rational) SetNum(n int) {
+func (r *Rational) SetNum(n int) {
 	r.inner.num = C.int(n)
 }
 
-func (r Rational) SetDen(d int) {
+func (r *Rational) SetDen(d int) {
 	r.inner.den = C.int(d)
 }
 func (r Rational) Num() int {

@@ -59,7 +59,11 @@ func NewResampler(input, output AudioInfo) (Resampler, error) {
 	C.av_channel_layout_default(&outLayout, C.int(output.Channels))
 
 	if input.SampleRate != output.SampleRate {
-		panic("we can't possibly handle this")
+		panic(fmt.Sprintf(
+			"we can't possibly handle this: input sample rate=%d, output sample rate=%d",
+			input.SampleRate,
+			output.SampleRate,
+		))
 	}
 
 	errorcode := int(C.swr_alloc_set_opts2(
