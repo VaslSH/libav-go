@@ -167,6 +167,10 @@ func dictFromMap(options map[string]string) *C.AVDictionary {
 }
 
 func (ctx AVFormatContext) Streams(index int) Stream {
+	if index < 0 || index >= ctx.NB_Streams() {
+		return Stream{}
+	}
+
 	stream := *(**C.AVStream)(unsafe.Pointer(
 		uintptr(unsafe.Pointer(ctx.inner.streams)) +
 			uintptr(index)*unsafe.Sizeof(uintptr(0)),
