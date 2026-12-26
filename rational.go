@@ -53,6 +53,7 @@ func (r Rational) Den() int {
 	return int(r.inner.den)
 }
 
+// no need to handle the negative shit for errnum
 func AvErrorString(errnum int) string {
 	return C.GoString(C.av_err2str_wrapper((C.int)(errnum)))
 }

@@ -22,7 +22,13 @@ type Stream struct {
 	inner *C.AVStream
 }
 
-func NewAVStream(codecParameters CodecParameters, num, den, streamIndex int) (Stream, bool) {
+func WrapAVStream(stream unsafe.Pointer) Stream {
+	return Stream{
+		inner: (*C.AVStream)(stream),
+	}
+}
+
+func NewStream(codecParameters CodecParameters, num, den, streamIndex int) (Stream, bool) {
 	params := (*C.AVCodecParameters)(codecParameters.inner)
 	if params == nil {
 		return Stream{}, false
@@ -48,12 +54,6 @@ func NewAVStream(codecParameters CodecParameters, num, den, streamIndex int) (St
 	stream.time_base = C.AVRational{num: C.int(num), den: C.int(den)}
 	stream.index = C.int(streamIndex)
 	return Stream{stream}, true
-}
-
-func WrapAVStream(stream unsafe.Pointer) Stream {
-	return Stream{
-		inner: (*C.AVStream)(stream),
-	}
 }
 
 func (s Stream) Valid() bool {

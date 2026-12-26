@@ -15,7 +15,9 @@ import "C"
 
 import (
 	"errors"
+	"iter"
 	"unsafe"
+	"vasl/utils"
 )
 
 type FormatContext struct {
@@ -68,12 +70,23 @@ func (ctx FormatContext) NB_Streams() int {
 	return int(ctx.inner.nb_streams)
 }
 
-func (ctx FormatContext) OpenInput(url unsafe.Pointer, fmt unsafe.Pointer, options Dictionary) int {
-	return int(C.avformat_open_input(&ctx.inner, nil, (*C.AVInputFormat)(fmt), (**C.AVDictionary)(options.Inner())))
-}
+func (ctx FormatContext) OpenInput(url string, fmt unsafe.Pointer, options *Dictionary) error {
+	var cURL *C.char
+	if url != "" {
+		cURL = C.CString(url)
+		defer C.free(unsafe.Pointer(cURL))
+	}
+	if ret := int(C.avformat_open_input(&ctx.inner, cURL, (*C.AVInputFormat)(fmt), &options.inner)); ret < 0 {
+		return errors.New(AvErrorString(ret))
+	}
+	return nil
 
-func (ctx FormatContext) FindStreamInfo(options unsafe.Pointer) int {
-	return (int)(C.avformat_find_stream_info(ctx.inner, (**C.AVDictionary)(options)))
+}
+func (ctx FormatContext) FindStreamInfo(options *Dictionary) error {
+	if ret := int(C.avformat_find_stream_info(ctx.inner, &options.inner)); ret < 0 {
+		return errors.New(AvErrorString(ret))
+	}
+	return nil
 }
 
 func (ctx FormatContext) Valid() bool {
@@ -155,15 +168,23 @@ func (ctx *FormatContext) Close() {
 	ctx.inner = nil
 }
 
-func (ctx FormatContext) Streams(index int) Stream {
+func (ctx FormatContext) Streams() iter.Seq2[int, Stream] {
+	return func(yield func(int, Stream) bool) {
+		for index := range ctx.NB_Streams() {
+			stream := utils.Deref(unsafe.Add(unsafe.Pointer(ctx.inner.streams), uintptr(index)*unsafe.Sizeof(uintptr(0))))
+			if !yield(index, WrapAVStream(stream)) {
+				return
+			}
+		}
+	}
+}
+
+func (ctx FormatContext) Stream(index int) Stream {
 	if index < 0 || index >= ctx.NB_Streams() {
 		return Stream{}
 	}
 
-	stream := *(**C.AVStream)(unsafe.Pointer(
-		uintptr(unsafe.Pointer(ctx.inner.streams)) +
-			uintptr(index)*unsafe.Sizeof(uintptr(0)),
-	))
+	stream := *(**C.AVStream)(unsafe.Add(unsafe.Pointer(ctx.inner.streams), uintptr(index)*unsafe.Sizeof(uintptr(0))))
 
 	return WrapAVStream(unsafe.Pointer(stream))
 }
