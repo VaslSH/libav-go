@@ -10,7 +10,6 @@ package libav
 #include <string.h>
 */
 import "C"
-import "unsafe"
 
 const NoPTSValue = int64(C.AV_NOPTS_VALUE)
 
@@ -52,12 +51,4 @@ func ErrorString(code int) string {
 	var buf [128]C.char
 	C.av_strerror(C.int(code), &buf[0], C.size_t(len(buf)))
 	return C.GoString(&buf[0])
-}
-
-func OptionsToAVDict(options map[string]string) unsafe.Pointer {
-	var dict *C.AVDictionary = nil
-	for it_index, it := range options {
-		C.av_dict_set(&dict, C.CString(it_index), C.CString(it), 0)
-	}
-	return unsafe.Pointer(dict)
 }

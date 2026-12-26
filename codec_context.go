@@ -95,16 +95,9 @@ func (c CodecContext) Open(codec unsafe.Pointer) int {
 // OpenWithOptions opens the codec context, passing the given options as an
 // internal AVDictionary. Returns the raw return code.
 func (c CodecContext) OpenWithOptions(codec unsafe.Pointer, opts map[string]string) int {
-	var dict *C.AVDictionary = nil
-	for key, val := range opts {
-		ckey := C.CString(key)
-		cval := C.CString(val)
-		C.av_dict_set(&dict, ckey, cval, 0)
-		C.free(unsafe.Pointer(ckey))
-		C.free(unsafe.Pointer(cval))
-	}
-	ret := int(C.avcodec_open2(c.inner, (*C.AVCodec)(codec), &dict))
-	C.av_dict_free(&dict)
+	dict := NewDictionary().SetFromMap(opts)
+	defer dict.Free()
+	ret := int(C.avcodec_open2(c.inner, (*C.AVCodec)(codec), &dict.inner))
 	return ret
 }
 

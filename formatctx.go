@@ -68,8 +68,8 @@ func (ctx FormatContext) NB_Streams() int {
 	return int(ctx.inner.nb_streams)
 }
 
-func (ctx FormatContext) OpenInput(url unsafe.Pointer, fmt unsafe.Pointer, options unsafe.Pointer) int {
-	return int(C.avformat_open_input(&ctx.inner, nil, (*C.AVInputFormat)(fmt), (**C.AVDictionary)(options)))
+func (ctx FormatContext) OpenInput(url unsafe.Pointer, fmt unsafe.Pointer, options Dictionary) int {
+	return int(C.avformat_open_input(&ctx.inner, nil, (*C.AVInputFormat)(fmt), (**C.AVDictionary)(options.Inner())))
 }
 
 func (ctx FormatContext) FindStreamInfo(options unsafe.Pointer) int {
@@ -114,9 +114,9 @@ func (ctx FormatContext) WriteHeader(options map[string]string) error {
 	if ctx.inner == nil {
 		return errors.New("nil format context")
 	}
-	dict := dictFromMap(options)
-	defer C.av_dict_free(&dict)
-	if ret := C.avformat_write_header(ctx.inner, &dict); ret < 0 {
+	dict := NewDictionary().SetFromMap(options)
+	defer dict.Free()
+	if ret := C.avformat_write_header(ctx.inner, &dict.inner); ret < 0 {
 		return errors.New(ErrorString(int(ret)))
 	}
 	return nil
@@ -153,18 +153,6 @@ func (ctx *FormatContext) Close() {
 	}
 	C.avformat_free_context(c)
 	ctx.inner = nil
-}
-
-func dictFromMap(options map[string]string) *C.AVDictionary {
-	var dict *C.AVDictionary
-	for key, value := range options {
-		ck := C.CString(key)
-		cv := C.CString(value)
-		C.av_dict_set(&dict, ck, cv, 0)
-		C.free(unsafe.Pointer(ck))
-		C.free(unsafe.Pointer(cv))
-	}
-	return dict
 }
 
 func (ctx FormatContext) Streams(index int) Stream {
