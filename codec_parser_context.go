@@ -33,11 +33,11 @@ func (ctx CodecParserContext) IsValid() bool {
 	return ctx.inner != nil
 }
 
-func (ctx CodecParserContext) CodecParserParse2(avCodecCtx CodecContext, pkt Packet) {
+func (ctx CodecParserContext) CodecParserParse2(avCodecCtx CodecContext, pkt Packet) int {
 	var buffer *C.uint8_t = nil
 	var buffer_size C.int = 0
 
-	C.av_parser_parse2(ctx.inner, avCodecCtx.inner, &buffer, &buffer_size, pkt.inner.data, pkt.inner.size, pkt.inner.pts, pkt.inner.dts, 0)
+	return int(C.av_parser_parse2(ctx.inner, avCodecCtx.inner, &buffer, &buffer_size, pkt.inner.data, pkt.inner.size, pkt.inner.pts, pkt.inner.dts, 0))
 }
 func (ctx CodecParserContext) Height() int {
 	return int(ctx.inner.height)

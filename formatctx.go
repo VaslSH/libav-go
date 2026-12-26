@@ -18,51 +18,22 @@ import (
 	"unsafe"
 )
 
-type AVFormatContext struct {
+type FormatContext struct {
 	inner *C.AVFormatContext
 }
 
-func NewAVFormatContext() (AVFormatContext, error) {
+func NewFormatContext() (FormatContext, error) {
 	ctx := C.avformat_alloc_context()
 
 	if ctx == nil {
-		return AVFormatContext{}, ErrOOM
+		return FormatContext{}, ErrOOM
 	}
 
-	return AVFormatContext{ctx}, nil
+	return FormatContext{ctx}, nil
 
 }
-func (ctx AVFormatContext) Inner() *C.AVFormatContext {
-	return ctx.inner
-}
-func (ctx AVFormatContext) SetPB(ioctx AVIOContext) {
-	ctx.inner.pb = ioctx.inner
 
-}
-func (ctx AVFormatContext) GetFlags() int {
-	return int(ctx.inner.flags)
-}
-
-func (ctx AVFormatContext) SetFlags(flag int) {
-	ctx.inner.flags = C.int(flag)
-}
-func (ctx AVFormatContext) NB_Streams() int {
-	return int(ctx.inner.nb_streams)
-}
-
-func (ctx AVFormatContext) AVFormatOpenInput(url unsafe.Pointer, fmt unsafe.Pointer, options unsafe.Pointer) int {
-	return int(C.avformat_open_input(&ctx.inner, nil, (*C.AVInputFormat)(fmt), (**C.AVDictionary)(options)))
-}
-
-func (ctx AVFormatContext) FindStreamInfo(options unsafe.Pointer) int {
-	return (int)(C.avformat_find_stream_info(ctx.inner, (**C.AVDictionary)(options)))
-}
-
-func (ctx AVFormatContext) Valid() bool {
-	return ctx.inner != nil
-}
-
-func AllocOutputContext(formatName, filename string) (AVFormatContext, error) {
+func FormatAllocOutputContext(formatName, filename string) (FormatContext, error) {
 	cfmt := C.CString(formatName)
 	curl := C.CString(filename)
 	defer C.free(unsafe.Pointer(cfmt))
@@ -72,14 +43,44 @@ func AllocOutputContext(formatName, filename string) (AVFormatContext, error) {
 	ret := C.avformat_alloc_output_context2(&inner, nil, cfmt, curl)
 	if ret < 0 || inner == nil {
 		if ret >= 0 {
-			return AVFormatContext{}, ErrOOM
+			return FormatContext{}, ErrOOM
 		}
-		return AVFormatContext{}, errors.New(ErrorString(int(ret)))
+		return FormatContext{}, errors.New(ErrorString(int(ret)))
 	}
-	return AVFormatContext{inner}, nil
+	return FormatContext{inner}, nil
 }
 
-func (ctx AVFormatContext) NewStream() (Stream, error) {
+func (ctx FormatContext) Inner() *C.AVFormatContext {
+	return ctx.inner
+}
+func (ctx FormatContext) SetPB(ioctx IOContext) {
+	ctx.inner.pb = ioctx.inner
+
+}
+func (ctx FormatContext) GetFlags() int {
+	return int(ctx.inner.flags)
+}
+
+func (ctx FormatContext) SetFlags(flag int) {
+	ctx.inner.flags = C.int(flag)
+}
+func (ctx FormatContext) NB_Streams() int {
+	return int(ctx.inner.nb_streams)
+}
+
+func (ctx FormatContext) OpenInput(url unsafe.Pointer, fmt unsafe.Pointer, options unsafe.Pointer) int {
+	return int(C.avformat_open_input(&ctx.inner, nil, (*C.AVInputFormat)(fmt), (**C.AVDictionary)(options)))
+}
+
+func (ctx FormatContext) FindStreamInfo(options unsafe.Pointer) int {
+	return (int)(C.avformat_find_stream_info(ctx.inner, (**C.AVDictionary)(options)))
+}
+
+func (ctx FormatContext) Valid() bool {
+	return ctx.inner != nil
+}
+
+func (ctx FormatContext) NewStream() (Stream, error) {
 	if ctx.inner == nil {
 		return Stream{}, errors.New("nil format context")
 	}
@@ -91,7 +92,7 @@ func (ctx AVFormatContext) NewStream() (Stream, error) {
 }
 
 // OpenOutput opens the output file for muxers that write a file (mp4, matroska, webm).
-func (ctx AVFormatContext) OpenOutput(path string) error {
+func (ctx FormatContext) OpenOutput(path string) error {
 	if ctx.inner == nil {
 		return errors.New("nil format context")
 	}
@@ -109,7 +110,7 @@ func (ctx AVFormatContext) OpenOutput(path string) error {
 	return nil
 }
 
-func (ctx AVFormatContext) WriteHeader(options map[string]string) error {
+func (ctx FormatContext) WriteHeader(options map[string]string) error {
 	if ctx.inner == nil {
 		return errors.New("nil format context")
 	}
@@ -121,7 +122,7 @@ func (ctx AVFormatContext) WriteHeader(options map[string]string) error {
 	return nil
 }
 
-func (ctx AVFormatContext) WriteFrame(pkt Packet) error {
+func (ctx FormatContext) WriteFrame(pkt Packet) error {
 	if ctx.inner == nil || pkt.inner == nil {
 		return errors.New("nil format context")
 	}
@@ -132,7 +133,7 @@ func (ctx AVFormatContext) WriteFrame(pkt Packet) error {
 	return nil
 }
 
-func (ctx AVFormatContext) WriteTrailer() error {
+func (ctx FormatContext) WriteTrailer() error {
 	if ctx.inner == nil {
 		return nil
 	}
@@ -142,7 +143,7 @@ func (ctx AVFormatContext) WriteTrailer() error {
 	return nil
 }
 
-func (ctx *AVFormatContext) Close() {
+func (ctx *FormatContext) Close() {
 	if ctx == nil || ctx.inner == nil {
 		return
 	}
@@ -166,7 +167,7 @@ func dictFromMap(options map[string]string) *C.AVDictionary {
 	return dict
 }
 
-func (ctx AVFormatContext) Streams(index int) Stream {
+func (ctx FormatContext) Streams(index int) Stream {
 	if index < 0 || index >= ctx.NB_Streams() {
 		return Stream{}
 	}

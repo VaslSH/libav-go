@@ -34,21 +34,21 @@ import "C"
 
 import "unsafe"
 
-type AVIOContext struct {
+type IOContext struct {
 	inner *C.AVIOContext
 }
 
-func NewAVIOContext(buffer []byte, size int, writeFlag int, userData unsafe.Pointer, readPacket unsafe.Pointer, writePacket unsafe.Pointer, seek unsafe.Pointer) (AVIOContext, error) {
+func NewIOContext(buffer []byte, size int, writeFlag int, userData unsafe.Pointer, readPacket unsafe.Pointer, writePacket unsafe.Pointer, seek unsafe.Pointer) (IOContext, error) {
 	if size <= 0 {
 		size = len(buffer)
 	}
 	if size <= 0 {
-		return AVIOContext{}, ErrOOM
+		return IOContext{}, ErrOOM
 	}
 
 	cbuf := (*C.uchar)(C.av_malloc(C.size_t(size)))
 	if cbuf == nil {
-		return AVIOContext{}, ErrOOM
+		return IOContext{}, ErrOOM
 	}
 
 	ctx := C.avio_alloc_context_from_ptrs(
@@ -62,8 +62,8 @@ func NewAVIOContext(buffer []byte, size int, writeFlag int, userData unsafe.Poin
 	)
 	if ctx == nil {
 		C.av_free(unsafe.Pointer(cbuf))
-		return AVIOContext{}, ErrOOM
+		return IOContext{}, ErrOOM
 	}
 
-	return AVIOContext{ctx}, nil
+	return IOContext{ctx}, nil
 }

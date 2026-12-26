@@ -204,6 +204,6 @@ func (f Frame) ToAudioInfo() AudioInfo {
 	}
 }
 
-func ReadFrame(ctx AVFormatContext, pkt Packet) int {
+func ReadFrame(ctx FormatContext, pkt Packet) int {
 	return int(C.av_read_frame(ctx.inner, pkt.inner))
 }

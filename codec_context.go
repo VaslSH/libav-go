@@ -67,7 +67,7 @@ func GetCodecType(id CodecID) MediaType {
 	return MediaType(C.avcodec_get_type(C.enum_AVCodecID(id)))
 }
 
-func AllocContext3(codec unsafe.Pointer) (CodecContext, error) {
+func CodecAllocContext3(codec unsafe.Pointer) (CodecContext, error) {
 	ctx := C.avcodec_alloc_context3((*C.AVCodec)(codec))
 	if ctx == nil {
 		return CodecContext{}, ErrCodecCtxAlloc
@@ -97,7 +97,11 @@ func (c CodecContext) Open(codec unsafe.Pointer) int {
 func (c CodecContext) OpenWithOptions(codec unsafe.Pointer, opts map[string]string) int {
 	var dict *C.AVDictionary = nil
 	for key, val := range opts {
-		C.av_dict_set(&dict, C.CString(key), C.CString(val), 0)
+		ckey := C.CString(key)
+		cval := C.CString(val)
+		C.av_dict_set(&dict, ckey, cval, 0)
+		C.free(unsafe.Pointer(ckey))
+		C.free(unsafe.Pointer(cval))
 	}
 	ret := int(C.avcodec_open2(c.inner, (*C.AVCodec)(codec), &dict))
 	C.av_dict_free(&dict)
