@@ -16,12 +16,14 @@ import "C"
 import (
 	"errors"
 	"iter"
+	"runtime/cgo"
 	"unsafe"
 	"vasl/utils"
 )
 
 type FormatContext struct {
-	inner *C.AVFormatContext
+	inner           *C.AVFormatContext
+	interruptHandle cgo.Handle
 }
 
 func NewFormatContext() (FormatContext, error) {
@@ -31,7 +33,7 @@ func NewFormatContext() (FormatContext, error) {
 		return FormatContext{}, ErrOOM
 	}
 
-	return FormatContext{ctx}, nil
+	return FormatContext{ctx, 0}, nil
 
 }
 
@@ -49,7 +51,7 @@ func FormatAllocOutputContext(formatName, filename string) (FormatContext, error
 		}
 		return FormatContext{}, errors.New(ErrorString(int(ret)))
 	}
-	return FormatContext{inner}, nil
+	return FormatContext{inner, 0}, nil
 }
 
 func (ctx FormatContext) Inner() *C.AVFormatContext {
@@ -66,24 +68,28 @@ func (ctx FormatContext) GetFlags() int {
 func (ctx FormatContext) SetFlags(flag int) {
 	ctx.inner.flags = C.int(flag)
 }
-func (ctx FormatContext) NB_Streams() int {
-	return int(ctx.inner.nb_streams)
-}
 
-func (ctx FormatContext) OpenInput(url string, fmt unsafe.Pointer, options *Dictionary) error {
+func (ctx *FormatContext) OpenInput(url string, fmt unsafe.Pointer, options *Dictionary) error {
 	var cURL *C.char
 	if url != "" {
 		cURL = C.CString(url)
 		defer C.free(unsafe.Pointer(cURL))
 	}
-	if ret := int(C.avformat_open_input(&ctx.inner, cURL, (*C.AVInputFormat)(fmt), &options.inner)); ret < 0 {
+	var opts **C.AVDictionary = nil
+	if options != nil {
+		opts = &options.inner
+	}
+	if ret := int(C.avformat_open_input(&ctx.inner, cURL, (*C.AVInputFormat)(fmt), opts)); ret < 0 {
 		return errors.New(AvErrorString(ret))
 	}
 	return nil
-
 }
 func (ctx FormatContext) FindStreamInfo(options *Dictionary) error {
-	if ret := int(C.avformat_find_stream_info(ctx.inner, &options.inner)); ret < 0 {
+	var opts **C.AVDictionary = nil
+	if options != nil {
+		opts = &options.inner
+	}
+	if ret := int(C.avformat_find_stream_info(ctx.inner, opts)); ret < 0 {
 		return errors.New(AvErrorString(ret))
 	}
 	return nil
@@ -157,9 +163,8 @@ func (ctx FormatContext) WriteTrailer() error {
 }
 
 func (ctx *FormatContext) Close() {
-	if ctx == nil || ctx.inner == nil {
-		return
-	}
+	ctx.ClearInterruptContext()
+
 	c := ctx.inner
 	if c.oformat != nil && c.oformat.flags&C.AVFMT_NOFILE == 0 && c.pb != nil && c.flags&C.AVFMT_FLAG_CUSTOM_IO == 0 {
 		C.avio_closep(&c.pb)
@@ -168,11 +173,14 @@ func (ctx *FormatContext) Close() {
 	ctx.inner = nil
 }
 
+func (ctx FormatContext) NB_Streams() int {
+	return int(ctx.inner.nb_streams)
+}
+
 func (ctx FormatContext) Streams() iter.Seq2[int, Stream] {
 	return func(yield func(int, Stream) bool) {
 		for index := range ctx.NB_Streams() {
-			stream := utils.Deref(unsafe.Add(unsafe.Pointer(ctx.inner.streams), uintptr(index)*unsafe.Sizeof(uintptr(0))))
-			if !yield(index, WrapAVStream(stream)) {
+			if !yield(index, ctx.Stream(index)) {
 				return
 			}
 		}
@@ -184,7 +192,7 @@ func (ctx FormatContext) Stream(index int) Stream {
 		return Stream{}
 	}
 
-	stream := *(**C.AVStream)(unsafe.Add(unsafe.Pointer(ctx.inner.streams), uintptr(index)*unsafe.Sizeof(uintptr(0))))
+	stream := utils.Deref(unsafe.Add(unsafe.Pointer(ctx.inner.streams), uintptr(index)*unsafe.Sizeof(uintptr(0))))
 
 	return WrapAVStream(unsafe.Pointer(stream))
 }
